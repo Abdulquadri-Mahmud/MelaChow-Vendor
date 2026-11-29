@@ -28,6 +28,7 @@ import { useRouter } from "next/navigation";
 import NotificationBell from "@/app/components/NotificationBell";
 import { useTheme } from "@/app/context/ThemeContext";
 import { useState, useMemo, useEffect } from "react";
+import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import { updateVendorTodayHours } from "@/app/lib/vendorProfileApi";
 import { useVendorStorage } from "@/app/hooks/vendorStorage";
@@ -115,6 +116,15 @@ function TodayHoursControl({ vendor }) {
         }
     };
 
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (event) => {
+            if (event.key === "Escape") setIsOpen(false);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isOpen]);
+
     return (
         <div className="relative">
             <button
@@ -127,38 +137,60 @@ function TodayHoursControl({ vendor }) {
                 <Clock size={17} />
             </button>
 
-            {isOpen && (
-                <div className="absolute right-0 top-12 z-50 w-72 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xl dark:border-zinc-800 dark:bg-zinc-900">
-                    <div className="mb-4 flex items-start justify-between gap-3">
-                        <div>
-                            <p className="text-xs font-black text-zinc-900 dark:text-white">Today&apos;s hours</p>
-                            <p className="mt-1 text-[11px] text-zinc-500">{today.slice(0, 3).toUpperCase()} · {clock.time} WAT</p>
-                        </div>
-                        <span className={`rounded-full px-2 py-1 text-[9px] font-black uppercase ${isClosedToday ? "bg-red-50 text-red-600 dark:bg-red-500/10" : "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10"}`}>
-                            {isClosedToday ? "Closed" : "Open"}
-                        </span>
-                    </div>
-                    <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                        Closing time
-                        <input type="time" value={closeTime} disabled={isSaving || isClosedToday} onChange={(event) => setCloseTime(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm font-bold text-zinc-800 outline-none focus:border-orange-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" />
-                    </label>
-                    <div className="mt-4 grid grid-cols-2 gap-2">
-                        <button type="button" onClick={() => applyTodayHours({ closed: !isClosedToday, close: closeTime || todayHours.close, open: todayHours.open })} disabled={isSaving} className={`h-10 rounded-xl px-3 text-[10px] font-black uppercase tracking-wide transition disabled:opacity-50 ${isClosedToday ? "bg-emerald-600 text-white" : "bg-red-50 text-red-600 dark:bg-red-500/10"}`}>
-                            {isClosedToday ? "Open today" : "Close today"}
-                        </button>
-                        <button type="button" onClick={() => applyTodayHours({ closed: false, close: closeTime || todayHours.close, open: todayHours.open })} disabled={isSaving || isClosedToday || !closeTime} className="flex h-10 items-center justify-center gap-2 rounded-xl bg-orange-600 px-3 text-[10px] font-black uppercase tracking-wide text-white transition hover:bg-orange-700 disabled:opacity-50">
-                            {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save
-                        </button>
-                    </div>
-                    <Link
-                        href="/vendors/availability"
+            {isOpen && typeof document !== "undefined" && createPortal(
+                <div className="fixed inset-0 z-[100] flex items-start justify-center px-4 pt-20">
+                    <div
+                        className="fixed inset-0 bg-black/35 backdrop-blur-[2px]"
                         onClick={() => setIsOpen(false)}
-                        className="mt-3 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-700 transition hover:border-orange-300 hover:text-orange-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:text-orange-400"
+                        aria-hidden="true"
+                    />
+                    <div
+                        role="dialog"
+                        aria-label="Today's opening hours"
+                        className="relative z-10 w-full max-w-xs rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
                     >
-                        <SlidersHorizontal size={13} />
-                        Busy Mode, Pause & Schedule
-                    </Link>
-                </div>
+                        <div className="mb-4 flex items-start justify-between gap-3">
+                            <div>
+                                <p className="text-xs font-black text-zinc-900 dark:text-white">Today&apos;s hours</p>
+                                <p className="mt-1 text-[11px] text-zinc-500">{today.slice(0, 3).toUpperCase()} · {clock.time} WAT</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <span className={`rounded-full px-2 py-1 text-[9px] font-black uppercase ${isClosedToday ? "bg-red-50 text-red-600 dark:bg-red-500/10" : "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10"}`}>
+                                    {isClosedToday ? "Closed" : "Open"}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsOpen(false)}
+                                    aria-label="Close today's hours"
+                                    className="rounded-lg p-1 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                                >
+                                    <X size={15} />
+                                </button>
+                            </div>
+                        </div>
+                        <label className="block text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                            Closing time
+                            <input type="time" value={closeTime} disabled={isSaving || isClosedToday} onChange={(event) => setCloseTime(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm font-bold text-zinc-800 outline-none focus:border-orange-500 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" />
+                        </label>
+                        <div className="mt-4 grid grid-cols-2 gap-2">
+                            <button type="button" onClick={() => applyTodayHours({ closed: !isClosedToday, close: closeTime || todayHours.close, open: todayHours.open })} disabled={isSaving} className={`h-10 rounded-xl px-3 text-[10px] font-black uppercase tracking-wide transition disabled:opacity-50 ${isClosedToday ? "bg-emerald-600 text-white" : "bg-red-50 text-red-600 dark:bg-red-500/10"}`}>
+                                {isClosedToday ? "Open today" : "Close today"}
+                            </button>
+                            <button type="button" onClick={() => applyTodayHours({ closed: false, close: closeTime || todayHours.close, open: todayHours.open })} disabled={isSaving || isClosedToday || !closeTime} className="flex h-10 items-center justify-center gap-2 rounded-xl bg-orange-600 px-3 text-[10px] font-black uppercase tracking-wide text-white transition hover:bg-orange-700 disabled:opacity-50">
+                                {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save
+                            </button>
+                        </div>
+                        <Link
+                            href="/vendors/availability"
+                            onClick={() => setIsOpen(false)}
+                            className="mt-3 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-700 transition hover:border-orange-300 hover:text-orange-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:text-orange-400"
+                        >
+                            <SlidersHorizontal size={13} />
+                            Busy Mode, Pause & Schedule
+                        </Link>
+                    </div>
+                </div>,
+                document.body
             )}
         </div>
     );

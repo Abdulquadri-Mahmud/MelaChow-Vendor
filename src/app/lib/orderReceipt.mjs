@@ -163,6 +163,116 @@ export function packingGroups(items) {
   return [...labels].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
     .map(([label, groupItems]) => ({ label, items: groupItems }));
 }
+const EXTERNAL_DELIVERY_STATUS_LABELS = {
+  1: "Queued for dispatch",
+  2: "Searching for rider",
+  3: "Offer sent to rider",
+  4: "Rider accepted & en route to store",
+  5: "Rider arrived at store",
+  6: "Picked up from store",
+  7: "In transit to customer",
+  8: "Delivered to customer",
+  9: "Delivery cancelled",
+  10: "Delivery failed",
+};
+
+function normalizeRiderInfo(order, parent) {
+  const candidates = [
+    order?.rider,
+    typeof order?.riderId === "object" ? order.riderId : null,
+    order?.logisticsDelivery?.assignedRider,
+    typeof parent?.riderId === "object" ? parent.riderId : null,
+    parent?.riderAssignment?.rider,
+  ].filter((entry) => entry && typeof entry === "object");
+
+  if (!candidates.length) return null;
+
+  const pick = (...keys) => {
+    for (const candidate of candidates) {
+      for (const key of keys) {
+        const value = candidate?.[key];
+        if (value !== undefined && value !== null && String(value).trim() !== "") {
+          return value;
+        }
+      }
+    }
+    return null;
+  };
+
+  const firstName = pick("firstname", "firstName") || "";
+  const lastName = pick("lastname", "lastName") || "";
+  const name =
+    pick("fullName", "name") ||
+    `${firstName} ${lastName}`.trim() ||
+    null;
+
+  const providerRaw =
+    pick("provider") ||
+    order?.logisticsDelivery?.provider ||
+    parent?.riderAssignment?.provider ||
+    null;
+
+  const info = {
+    id: pick("id", "_id", "riderId"),
+    name,
+    phone: pick("phone", "phoneNumber"),
+    vehicleType: pick("vehicleType"),
+    vehiclePlate: pick("vehiclePlate", "plateNumber", "licensePlate"),
+    vehicleOwnership: pick("vehicleOwnership"),
+    avatar: pick("avatar", "profileImageUrl"),
+    rating: pick("rating", "averageRating"),
+    status: pick("status"),
+    provider: providerRaw ? String(providerRaw).toLowerCase() : null,
+  };
+
+  return info.name || info.phone || info.id ? info : null;
+}
+
+function buildStatusTimeline(order, parent) {
+  const rawLog = Array.isArray(parent?.statusLog)
+    ? parent.statusLog
+    : Array.isArray(order?.statusLog)
+      ? order.statusLog
+      : [];
+
+  const entries = [];
+  if (order?.createdAt) {
+    entries.push({
+      status: "pending",
+      label: "Order placed",
+      timestamp: order.createdAt,
+      changedBy: "customer",
+    });
+  }
+
+  for (const item of rawLog) {
+    if (!item || !item.status) continue;
+    const normalized = String(item.status).toLowerCase() === "ready"
+      ? "ready_for_pickup"
+      : String(item.status).toLowerCase();
+    const last = entries[entries.length - 1];
+    if (last && last.status === normalized) continue;
+    entries.push({
+      status: normalized,
+      label: statusLabel(normalized),
+      timestamp: item.timestamp || item.at || item.createdAt || null,
+      changedBy: item.changedBy || item.actor || null,
+    });
+  }
+
+  const currentStatus = statusOf(order);
+  if (!entries.some((entry) => entry.status === currentStatus)) {
+    entries.push({
+      status: currentStatus,
+      label: statusLabel(currentStatus),
+      timestamp: order?.updatedAt || order?.createdAt || null,
+      changedBy: null,
+    });
+  }
+
+  return entries;
+}
+
 export function orderReceipt(order) {
   const parent =
     order.userOrderId && typeof order.userOrderId === "object"
@@ -181,6 +291,25 @@ export function orderReceipt(order) {
   const deliveryEntry = parent.vendorDeliveryFees?.find(
     (entry) => identity(entry.restaurantId) === identity(order.restaurantId),
   );
+  const address = parent.deliveryAddress || order.deliveryAddress || null;
+  const logisticsRaw = order.logisticsDelivery || null;
+  const externalStatus =
+    Number(logisticsRaw?.externalStatus ?? parent?.riderAssignment?.externalStatus) || null;
+  const logistics =
+    logisticsRaw || parent?.riderAssignment?.provider
+      ? {
+          provider: logisticsRaw?.provider || parent?.riderAssignment?.provider || "samka",
+          externalDeliveryId:
+            logisticsRaw?.externalDeliveryId || parent?.riderAssignment?.externalDeliveryId || null,
+          dispatchStatus: logisticsRaw?.dispatchStatus || null,
+          externalStatus,
+          externalStatusLabel: externalStatus
+            ? EXTERNAL_DELIVERY_STATUS_LABELS[externalStatus] || null
+            : null,
+          lastSyncedAt: logisticsRaw?.lastSyncedAt || null,
+        }
+      : null;
+
   return {
     id: orderId(order),
     code:
@@ -190,10 +319,17 @@ export function orderReceipt(order) {
       `${user.firstname || ""} ${user.lastname || ""}`.trim() ||
       user.name ||
       "Customer",
+    customerEmail: user.email || "",
     phone: user.phone || parent.phone || order.phone || "",
-    address: parent.deliveryAddress || order.deliveryAddress || null,
+    address,
+    deliveryLandmark:
+      typeof address === "object" && address
+        ? address.landmark || address.instructions || address.note || ""
+        : "",
     note: order.customerNote || "",
     items,
+    totalPacks: items.reduce((sum, item) => sum + (item.packs || 1), 0),
+    totalPortions: items.reduce((sum, item) => sum + (item.portionCount || 1), 0),
     packingGroups: packingGroups(items),
     itemsSubtotal,
     deliveryFee: firstAmount(
@@ -201,6 +337,11 @@ export function orderReceipt(order) {
       sameVendorBasket ? parent.deliveryFee : null,
     ),
     serviceFee: sameVendorBasket ? amount(parent.serviceFee) : null,
+    walletAmount: amount(parent.walletAmount),
+    rewardCredit: amount(parent.rewardCredit),
+    appliedDiscount: parent.appliedDiscount || null,
+    freeDeliveryPromo: parent.freeDeliveryPromo || null,
+    vendorDeliveryPromo: parent.vendorDeliveryPromo || null,
     customerTotal: sameVendorBasket ? amount(parent.total) : null,
     isWholeBasket: sameVendorBasket,
     paymentStatus: parent.paymentStatus || order.paymentStatus || "",
@@ -208,12 +349,12 @@ export function orderReceipt(order) {
     vendorPayout: amount(order.vendorTotal),
     commission: amount(order.commission),
     deliveryShare: amount(order.deliveryShare),
-    rider:
-      typeof order.riderId === "object"
-        ? order.riderId
-        : typeof parent.riderId === "object"
-          ? parent.riderId
-          : null,
+    escrowAmount: amount(order.escrowAmount),
+    escrowReleased: Boolean(order.escrowReleased),
+    updatedAt: order.updatedAt || parent.updatedAt || null,
+    rider: normalizeRiderInfo(order, parent),
+    logistics,
+    timeline: buildStatusTimeline(order, parent),
   };
 }
 export function nextOrderAction(order, vendor) {

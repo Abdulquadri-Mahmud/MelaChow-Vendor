@@ -185,6 +185,25 @@ export async function openVendorAlarmChannelSettings() {
   await VendorAlarm.openAlarmChannelSettings();
 }
 
+export async function syncVendorSystemBarsTheme({
+  isDark = false,
+  statusBarColor = isDark ? "#18181b" : "#ffffff",
+  navigationBarColor = isDark ? "#09090b" : "#ffffff",
+} = {}) {
+  if (!isNativeAndroidVendorAlarmSupported()) return false;
+  try {
+    await VendorAlarm.setSystemBarsTheme({
+      isDark: Boolean(isDark),
+      statusBarColor,
+      navigationBarColor,
+    });
+    return true;
+  } catch (error) {
+    console.warn("Native VendorAlarm.setSystemBarsTheme failed:", error);
+    return false;
+  }
+}
+
 export function subscribeVendorAlarmEvents({ onStarted, onStopped, onOpened } = {}) {
   const handles = [];
   let disposed = false;

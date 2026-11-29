@@ -9,7 +9,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   BadgeCheck,
-  BarChart3,
   CheckCircle2,
   ChefHat,
   ClipboardList,
@@ -28,7 +27,6 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Star,
-  Store,
   TrendingUp,
   Truck,
   UtensilsCrossed,
@@ -534,7 +532,7 @@ export default function VendorDashboard() {
             )}
           </div>
 
-          {/* Quick Actions Strip */}
+          {/* Prerequisite Actions Strip */}
           <div className="flex flex-wrap items-center gap-2.5 border-t border-orange-100/80 bg-orange-50/40 px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-950/50 sm:px-6">
             <Link
               href="/vendors/order"
@@ -550,22 +548,6 @@ export default function VendorDashboard() {
             </Link>
 
             <Link
-              href="/vendors/analytics"
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-orange-200/70 bg-white px-4 py-2.5 text-[13px] font-semibold text-zinc-700 transition hover:border-orange-400 hover:bg-orange-50/70 hover:text-orange-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-orange-500/40 dark:hover:text-orange-300"
-            >
-              <BarChart3 size={15} className="text-orange-600 dark:text-orange-400" />
-              <span>Analytics</span>
-            </Link>
-
-            <Link
-              href="/vendors/availability"
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-orange-200/70 bg-white px-4 py-2.5 text-[13px] font-semibold text-zinc-700 transition hover:border-orange-400 hover:bg-orange-50/70 hover:text-orange-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-orange-500/40 dark:hover:text-orange-300"
-            >
-              <SlidersHorizontal size={15} className="text-orange-600 dark:text-orange-400" />
-              <span>Availability</span>
-            </Link>
-
-            <Link
               href="/vendors/create-food"
               className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-orange-200/70 bg-white px-4 py-2.5 text-[13px] font-semibold text-zinc-700 transition hover:border-orange-400 hover:bg-orange-50/70 hover:text-orange-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-orange-500/40 dark:hover:text-orange-300"
             >
@@ -574,27 +556,11 @@ export default function VendorDashboard() {
             </Link>
 
             <Link
-              href="/vendors/my-foods"
+              href="/vendors/availability"
               className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-orange-200/70 bg-white px-4 py-2.5 text-[13px] font-semibold text-zinc-700 transition hover:border-orange-400 hover:bg-orange-50/70 hover:text-orange-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-orange-500/40 dark:hover:text-orange-300"
             >
-              <UtensilsCrossed size={15} className="text-orange-600 dark:text-orange-400" />
-              <span>My Menu</span>
-            </Link>
-
-            <Link
-              href="/vendors/transactions"
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-orange-200/70 bg-white px-4 py-2.5 text-[13px] font-semibold text-zinc-700 transition hover:border-orange-400 hover:bg-orange-50/70 hover:text-orange-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-orange-500/40 dark:hover:text-orange-300"
-            >
-              <Wallet size={15} className="text-orange-600 dark:text-orange-400" />
-              <span>Payouts</span>
-            </Link>
-
-            <Link
-              href="/vendors/profile"
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-orange-200/70 bg-white px-4 py-2.5 text-[13px] font-semibold text-zinc-700 transition hover:border-orange-400 hover:bg-orange-50/70 hover:text-orange-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-orange-500/40 dark:hover:text-orange-300"
-            >
-              <Store size={15} className="text-orange-600 dark:text-orange-400" />
-              <span>Store Profile</span>
+              <SlidersHorizontal size={15} className="text-orange-600 dark:text-orange-400" />
+              <span>Availability</span>
             </Link>
           </div>
         </section>
@@ -666,24 +632,13 @@ export default function VendorDashboard() {
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/vendors/availability"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-orange-300 hover:text-orange-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:text-orange-300"
-              >
-                <SlidersHorizontal size={13} />
-                {liveAvailability.isBusy
-                  ? `Busy (~${liveAvailability.estimatedPrepMinutes}m)`
-                  : `Prep ~${liveAvailability.estimatedPrepMinutes}m`}
-              </Link>
-              <Link
-                href="/vendors/analytics"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-orange-50 px-3.5 py-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-100 dark:bg-orange-500/15 dark:text-orange-300 dark:hover:bg-orange-500/25"
-              >
-                Full Analytics
-                <ArrowRight size={13} />
-              </Link>
-            </div>
+            <Link
+              href="/vendors/analytics"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 hover:underline dark:text-orange-400"
+            >
+              Full Analytics
+              <ArrowRight size={13} />
+            </Link>
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -1353,19 +1308,15 @@ export default function VendorDashboard() {
               )}
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-2.5">
+            <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-3 text-xs dark:border-zinc-800">
+              <span className="text-zinc-500 dark:text-zinc-400">
+                Keep stock status updated to avoid cancellations.
+              </span>
               <Link
                 href="/vendors/my-foods"
-                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                className="shrink-0 font-semibold text-orange-600 hover:underline dark:text-orange-400"
               >
-                Manage Menu
-              </Link>
-              <Link
-                href="/vendors/create-food"
-                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-orange-700"
-              >
-                <PlusCircle size={14} />
-                Add Food
+                Manage menu →
               </Link>
             </div>
           </div>

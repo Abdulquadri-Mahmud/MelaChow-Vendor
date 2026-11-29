@@ -4,6 +4,6 @@
     <item
         android:drawable="@drawable/melachow_native_splash"
         android:gravity="center"
-        android:width="220dp"
-        android:height="175dp" />
+        android:width="240dp"
+        android:height="240dp" />
 </layer-list>

@@ -464,7 +464,7 @@ export default function VendorOrderCard({ order, onRefresh, nowMs, autoCancelMin
 
         <Link
           href={`/vendors/order/${receipt.id}`}
-          className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/80 px-4 py-2 text-xs font-semibold text-zinc-700 transition hover:border-orange-300 hover:bg-orange-50/60 hover:text-orange-700 dark:border-zinc-800 dark:bg-zinc-950/50 dark:text-zinc-300 dark:hover:border-orange-500/40 dark:hover:text-orange-300"
+          className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-orange-500/80 bg-orange-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-orange-600/20 transition hover:bg-orange-700 active:scale-[0.99] dark:border-orange-500/70 dark:bg-orange-600 dark:text-white dark:hover:bg-orange-500"
         >
           <ReceiptText size={14} />
           <span>Open Full Receipt &amp; Print</span>

@@ -216,4 +216,22 @@ public class VendorAlarmPlugin extends Plugin {
             call.reject("Could not open alarm channel settings");
         }
     }
+
+    @PluginMethod
+    public void setSystemBarsTheme(PluginCall call) {
+        boolean isDark = Boolean.TRUE.equals(call.getBoolean("isDark", false));
+        String statusBarColor = call.getString("statusBarColor", isDark ? "#18181B" : "#FFFFFF");
+        String navigationBarColor = call.getString("navigationBarColor", isDark ? "#09090B" : "#FFFFFF");
+
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).applySystemBarsTheme(isDark, statusBarColor, navigationBarColor);
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("applied", true);
+        ret.put("isDark", isDark);
+        ret.put("statusBarColor", statusBarColor);
+        ret.put("navigationBarColor", navigationBarColor);
+        call.resolve(ret);
+    }
 }
