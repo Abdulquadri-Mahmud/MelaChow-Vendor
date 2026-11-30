@@ -220,7 +220,7 @@ public class VendorAlarmPlugin extends Plugin {
     @PluginMethod
     public void setSystemBarsTheme(PluginCall call) {
         boolean isDark = Boolean.TRUE.equals(call.getBoolean("isDark", false));
-        String statusBarColor = call.getString("statusBarColor", isDark ? "#18181B" : "#FFFFFF");
+        String statusBarColor = call.getString("statusBarColor", isDark ? "#09090B" : "#FFFFFF");
         String navigationBarColor = call.getString("navigationBarColor", isDark ? "#09090B" : "#FFFFFF");
 
         if (getActivity() instanceof MainActivity) {

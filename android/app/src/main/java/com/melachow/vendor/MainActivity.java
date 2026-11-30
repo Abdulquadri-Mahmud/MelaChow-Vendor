@@ -25,7 +25,7 @@ public class MainActivity extends BridgeActivity {
     private static final String KEY_NAV_COLOR = "nav_bar_color";
 
     private static final String DEFAULT_LIGHT_BG = "#FFFFFF";
-    private static final String DEFAULT_DARK_STATUS_BG = "#18181B";
+    private static final String DEFAULT_DARK_STATUS_BG = "#09090B";
     private static final String DEFAULT_DARK_NAV_BG = "#09090B";
 
     private boolean currentIsDark = false;
@@ -144,11 +144,24 @@ public class MainActivity extends BridgeActivity {
         int statusColor = parseColorSafely(statusBarHex, fallbackStatus);
         int navColor = parseColorSafely(navBarHex, fallbackNav);
 
-        // DecorView background paints the inset region behind the padded content view (critical on Android 15+)
+        // Paint DecorView, content frame (which holds system bar padding), and WebView surface
         window.getDecorView().setBackgroundColor(navColor);
+        View content = findViewById(android.R.id.content);
+        if (content != null) {
+            content.setBackgroundColor(navColor);
+        }
+        if (bridge != null && bridge.getWebView() != null) {
+            bridge.getWebView().setBackgroundColor(navColor);
+        }
+
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-        window.setStatusBarColor(statusColor);
-        window.setNavigationBarColor(navColor);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+        } else {
+            window.setStatusBarColor(statusColor);
+            window.setNavigationBarColor(navColor);
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.setStatusBarContrastEnforced(false);

@@ -8,9 +8,15 @@ const config: CapacitorConfig = {
     StatusBar: {
       overlaysWebView: false,
       backgroundColor: '#ffffff',
-      style: 'DARK'
-    }
-  }
+      style: 'LIGHT',
+    },
+    SystemBars: {
+      style: 'LIGHT',
+      hidden: false,
+      insetsHandling: 'disable',
+      initialViewportFitValueHint: 'contain',
+    },
+  },
 };
 
 export default config;

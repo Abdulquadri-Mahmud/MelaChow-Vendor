@@ -3,19 +3,15 @@
 import { useEffect } from "react";
 import Image from "next/image";
 import { WifiOff, RefreshCw } from "lucide-react";
-import { Capacitor, SystemBarType, SystemBars, SystemBarsStyle } from "@capacitor/core";
-import { StatusBar } from "@capacitor/status-bar";
+import { Capacitor, SystemBarType, SystemBars } from "@capacitor/core";
 
 export default function SplashScreen({ connectionLost = false, onRetry }) {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return undefined;
 
     Promise.all([
-        SystemBars.show(),
-        SystemBars.setStyle({ bar: SystemBarType.StatusBar, style: SystemBarsStyle.Light }),
-        SystemBars.setStyle({ bar: SystemBarType.NavigationBar, style: SystemBarsStyle.Light }),
-        StatusBar.show(),
-        StatusBar.setBackgroundColor({ color: "#ffffff" }),
+      SystemBars.show({ bar: SystemBarType.StatusBar }).catch(() => {}),
+      SystemBars.show({ bar: SystemBarType.NavigationBar }).catch(() => {}),
     ]).catch((error) => console.warn("Could not keep startup system bars visible:", error));
   }, []);
 

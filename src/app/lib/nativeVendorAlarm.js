@@ -187,7 +187,7 @@ export async function openVendorAlarmChannelSettings() {
 
 export async function syncVendorSystemBarsTheme({
   isDark = false,
-  statusBarColor = isDark ? "#18181b" : "#ffffff",
+  statusBarColor = isDark ? "#09090b" : "#ffffff",
   navigationBarColor = isDark ? "#09090b" : "#ffffff",
 } = {}) {
   if (!isNativeAndroidVendorAlarmSupported()) return false;
