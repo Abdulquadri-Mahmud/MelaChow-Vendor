@@ -20,13 +20,54 @@ API.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Interceptor to handle 401 Unauthorized globally
+let vendorRefreshPromise = null;
+
+export const refreshVendorAccessToken = async () => {
+  if (!vendorRefreshPromise) {
+    vendorRefreshPromise = axios
+      .post("/api/vendor/auth/refresh", {}, { withCredentials: true })
+      .then((res) => {
+        const refreshed = res.data?.accessToken || res.data?.token;
+        if (refreshed) {
+          TokenManager.setToken(refreshed, "vendor");
+        }
+        return refreshed || true;
+      })
+      .finally(() => {
+        vendorRefreshPromise = null;
+      });
+  }
+  return vendorRefreshPromise;
+};
+
+// Interceptor to refresh expired vendor access token once, then handle 401 globally
 API.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const originalRequest = error.config;
+    const requestUrl = originalRequest?.url || "";
+    const isAuthRequest = requestUrl.includes("/vendor/auth/");
+
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._vendorRetry &&
+      !isAuthRequest
+    ) {
+      originalRequest._vendorRetry = true;
+      try {
+        const refreshed = await refreshVendorAccessToken();
+        if (typeof refreshed === "string" && refreshed) {
+          originalRequest.headers = originalRequest.headers || {};
+          originalRequest.headers.Authorization = `Bearer ${refreshed}`;
+        }
+        return API(originalRequest);
+      } catch {
+        // Fall through to unauthorized handling
+      }
+    }
+
     if (error.response && error.response.status === 401) {
-      // Dispatch event for client-side handling (logout, redirect)
-      // Check metadata for intentional suppression of unauthorized events
       if (!error.config?.metadata?.suppressUnauthorized && typeof window !== "undefined") {
         window.dispatchEvent(new Event("vendor:unauthorized"));
       }

@@ -51,9 +51,11 @@ export const useVendorStorage = () => {
     console.log('[useVendorStorage] Vendor logout initiated');
 
     try {
+      const token = TokenManager.getToken('vendor');
       const response = await fetch(`${baseUrl}/vendor/auth/logout`, {
         method: "POST",
         credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
 
       console.log('[useVendorStorage] Logout response:', {
@@ -65,11 +67,18 @@ export const useVendorStorage = () => {
     }
 
     // Clear state
+    await queryClient.cancelQueries();
+    queryClient.clear();
     queryClient.setQueryData(["vendors"], null);
     sessionStorage.removeItem("splashShown");
     localStorage.removeItem("melachow_vendor_cache");
     TokenManager.clearToken('vendor');
-    queryClient.invalidateQueries(["vendors"]);
+    if (typeof caches !== "undefined") {
+      try {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.includes("-dynamic")).map((k) => caches.delete(k)));
+      } catch {}
+    }
 
     console.log('[useVendorStorage] ✅ Logout complete');
 

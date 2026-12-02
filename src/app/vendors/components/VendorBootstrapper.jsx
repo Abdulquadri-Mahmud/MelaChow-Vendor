@@ -73,8 +73,10 @@ export default function VendorBootstrapper({ children }) {
         isRedirecting.current = false;
     }, [pathname]);
 
-    // Hold render until auth resolves — prevents flash redirect
-    if (!hasCheckedSession) {
+    // Hold render until auth resolves and route access is valid — prevents unauthenticated UI flash
+    const isApproved = Boolean(vendorProfile?.isApproved);
+    const isPendingPage = pathname === "/vendors/pending-approval";
+    if (!hasCheckedSession || !isAuthenticated || (!isApproved && !isPendingPage)) {
         return null;
     }
 

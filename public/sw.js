@@ -8,7 +8,7 @@
  * - Skip waiting on update (controlled by update manager)
  */
 
-const CACHE_VERSION = 'melachow-v1.3.0';
+const CACHE_VERSION = 'melachow-v1.4.0';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const DYNAMIC_CACHE = `${CACHE_VERSION}-dynamic`;
 const IMAGE_CACHE = `${CACHE_VERSION}-images`;
@@ -29,7 +29,9 @@ const OFFLINE_PAGES = [
 // API endpoints (use network-first)
 const API_ROUTES = [
     '/api/',
+    '/v1/',
     'https://melachow-api.onrender.com/api/',
+    'https://melachow-api.onrender.com/v1/',
 ];
 
 // Static asset patterns (cache-first)
@@ -86,7 +88,7 @@ self.addEventListener('fetch', (event) => {
 
     // Strategy 1: Network-first for API requests (fresh data priority)
     if (isAPIRequest(url)) {
-        event.respondWith(networkFirstStrategy(request, DYNAMIC_CACHE));
+        // Strictly network-only: never cache authenticated or private API responses
         return;
     }
 
@@ -122,7 +124,7 @@ self.addEventListener('message', (event) => {
 
 // Helper: Check if request is an API call
 function isAPIRequest(url) {
-    return API_ROUTES.some(route => url.href.includes(route));
+    return API_ROUTES.some(route => url.pathname.startsWith(route) || url.href.includes(route));
 }
 
 // Helper: Check if request is for an image
@@ -327,8 +329,8 @@ self.addEventListener('push', function (event) {
                 case 'order_dispatched':
                 case 'order_delivered':
                     notificationData.actions = [
-                        { action: 'track', title: 'ðŸšš Track Order', icon: '/icons/track.png' },
-                        { action: 'view', title: 'ðŸ‘ï¸ View Details', icon: '/icons/view.png' }
+                        { action: 'track', title: 'Open Order', icon: '/icons/track.png' },
+                        { action: 'view', title: 'View Details', icon: '/icons/view.png' }
                     ];
                     notificationData.tag = `order-${payload.orderId}`;
                     break;
@@ -336,21 +338,21 @@ self.addEventListener('push', function (event) {
                 case 'promo':
                 case 'discount':
                     notificationData.actions = [
-                        { action: 'browse', title: 'ðŸ” Browse Menu', icon: '/icons/menu.png' },
-                        { action: 'dismiss', title: 'âŒ Dismiss', icon: '/icons/close.png' }
+                        { action: 'browse', title: 'Open Dashboard', icon: '/icons/menu.png' },
+                        { action: 'dismiss', title: 'Dismiss', icon: '/icons/close.png' }
                     ];
                     break;
 
                 case 'delivery_nearby':
                     notificationData.actions = [
-                        { action: 'track', title: 'ðŸ“ Track Rider', icon: '/icons/location.png' }
+                        { action: 'track', title: 'Track Delivery', icon: '/icons/location.png' }
                     ];
                     notificationData.requireInteraction = true; // Keep visible
                     break;
 
                 default:
                     notificationData.actions = [
-                        { action: 'view', title: 'ðŸ‘ï¸ View', icon: '/icons/view.png' }
+                        { action: 'view', title: 'View', icon: '/icons/view.png' }
                     ];
             }
 
@@ -389,22 +391,22 @@ self.addEventListener('notificationclick', function (event) {
     const notificationData = event.notification.data;
     const action = event.action;
 
-    let targetUrl = '/';
+    let targetUrl = '/vendors/dashboard';
 
     // Determine target URL based on action
     switch (action) {
         case 'track':
             targetUrl = notificationData.orderId
-                ? `/track-orders/${notificationData.orderId}`
-                : '/orders';
+                ? `/vendors/order/${notificationData.orderId}`
+                : '/vendors/order';
             break;
 
         case 'view':
-            targetUrl = notificationData.url || '/notifications';
+            targetUrl = notificationData.url || '/vendors/notifications';
             break;
 
         case 'browse':
-            targetUrl = '/';
+            targetUrl = '/vendors/dashboard';
             break;
 
         case 'dismiss':
@@ -415,9 +417,9 @@ self.addEventListener('notificationclick', function (event) {
             if (notificationData.url) {
                 targetUrl = notificationData.url;
             } else if (notificationData.orderId) {
-                targetUrl = `/track-orders/${notificationData.orderId}`;
+                targetUrl = `/vendors/order/${notificationData.orderId}`;
             } else {
-                targetUrl = '/notifications';
+                targetUrl = '/vendors/notifications';
             }
     }
 

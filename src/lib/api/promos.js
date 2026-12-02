@@ -33,8 +33,17 @@ export const deactivateVendorDeliveryPromo = async (promoId) => {
 
 // Vendor reads their own promo status
 export const fetchVendorOwnPromoStatus = async () => {
-  const res = await fetch("/api/vendor/promo/delivery-status", {
+  let authHeader = {};
+  if (typeof window !== "undefined") {
+    try {
+      const { TokenManager } = await import("@/app/lib/auth-token");
+      const token = TokenManager.getToken("vendor");
+      if (token) authHeader = { Authorization: `Bearer ${token}` };
+    } catch {}
+  }
+  const res = await fetch("/api/vendors/promo/delivery-status", {
     credentials: "include",
+    headers: authHeader,
   });
   if (!res.ok) throw new Error("Failed to fetch promo status");
   return res.json();

@@ -55,17 +55,24 @@ export default function ChatWidget() {
     const history = [...messages, userMsg].slice(-16);
 
     try {
+      let authHeader = {};
+      try {
+        const { TokenManager } = await import("@/app/lib/auth-token");
+        const token = TokenManager.getToken("vendor");
+        if (token) authHeader = { Authorization: `Bearer ${token}` };
+      } catch {}
+
       const res = await fetch("/api/support/chat", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeader },
         body: JSON.stringify({
           message: trimmed,
           history: messages.slice(-16), // history BEFORE the current message
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (res.ok) {
         setMessages((prev) => [
@@ -75,12 +82,22 @@ export default function ChatWidget() {
       } else if (res.status === 429) {
         setMessages((prev) => [
           ...prev,
-          { role: "assistant", content: data.error, isError: true, is429: true },
+          {
+            role: "assistant",
+            content: data?.message || data?.error || "Too many support requests right now. Please wait a moment and try again.",
+            isError: true,
+            is429: true,
+          },
         ]);
       } else if (res.status === 502 || res.status === 503) {
         setMessages((prev) => [
           ...prev,
-          { role: "assistant", content: data.error, isError: true, is502: true },
+          {
+            role: "assistant",
+            content: data?.message || data?.error || "Support assistant is temporarily unavailable. Please try again shortly.",
+            isError: true,
+            is502: true,
+          },
         ]);
       } else {
         // 400 or other

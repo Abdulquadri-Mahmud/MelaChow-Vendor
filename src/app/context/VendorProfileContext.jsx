@@ -12,6 +12,12 @@ const VENDOR_PUBLIC_ROUTES = [
     "/vendors/auth/login",
     "/vendors/auth/register",
     "/vendors/auth/verify-account",
+    "/vendors/auth/verify-registration",
+    "/vendors/auth/forgot-password",
+    "/vendors/auth/reset-password",
+    "/vendors/auth/set-password",
+    "/vendors/terms-and-policy",
+    "/vendors/vendor-terms",
 ];
 
 export const VendorProfileProvider = ({ children }) => {
@@ -29,39 +35,52 @@ export const VendorProfileProvider = ({ children }) => {
             });
         }
 
-        const headers = {
-            'Content-Type': 'application/json',
+        const buildHeaders = (bearer) => {
+            const h = { 'Content-Type': 'application/json' };
+            if (bearer) h['Authorization'] = `Bearer ${bearer}`;
+            return h;
         };
 
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-
         try {
-            const res = await fetch(`${baseUrl}/vendors/get-vendor`, {
+            let res = await fetch(`${baseUrl}/vendors/get-vendor`, {
                 credentials: "include",
-                headers: headers,
+                headers: buildHeaders(token),
             });
-
-            if (process.env.NODE_ENV === 'development') {
-                console.log('[VendorProfileContext] Response:', {
-                    status: res.status,
-                    ok: res.ok,
-                });
-            }
 
             if (res.status === 401) {
                 const isPublicRoute = VENDOR_PUBLIC_ROUTES.some(route =>
                     pathname?.startsWith(route)
                 );
 
-                if (!isPublicRoute) {
+                if (isPublicRoute) {
+                    return null;
+                }
+
+                // Attempt a single refresh before clearing the vendor session
+                try {
+                    const refreshRes = await fetch(`${baseUrl}/vendor/auth/refresh`, {
+                        method: "POST",
+                        credentials: "include",
+                        headers: { 'Content-Type': 'application/json' },
+                    });
+                    if (refreshRes.ok) {
+                        const refreshData = await refreshRes.json().catch(() => ({}));
+                        const newToken = refreshData?.accessToken || refreshData?.token || null;
+                        if (newToken) TokenManager.setToken(newToken, 'vendor');
+                        res = await fetch(`${baseUrl}/vendors/get-vendor`, {
+                            credentials: "include",
+                            headers: buildHeaders(newToken || TokenManager.getToken('vendor')),
+                        });
+                    }
+                } catch {
+                    // Refresh failed — fall through to clear session
+                }
+
+                if (res.status === 401) {
                     TokenManager.clearToken('vendor');
                     localStorage.removeItem("melachow_vendor_cache");
                     throw new Error("Vendor session expired");
                 }
-
-                return null;
             }
 
             if (res.status === 403) {
