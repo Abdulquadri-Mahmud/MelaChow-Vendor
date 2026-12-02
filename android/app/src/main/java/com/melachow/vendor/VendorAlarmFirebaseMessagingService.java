@@ -45,8 +45,15 @@ public class VendorAlarmFirebaseMessagingService extends MessagingService {
                 String orderId = firstNonEmpty(data.get("orderDatabaseId"), data.get("orderId"), data.get("vendorOrderId"));
                 String route = firstNonEmpty(data.get("route"), data.get("url"), "/vendors/order");
                 long durationMs = parseLongOrDefault(data.get("durationMs"), 60_000L);
+                String customerName = firstNonEmpty(data.get("customerName"), data.get("customer"));
+                Double totalNaira = null;
+                String rawTotal = firstNonEmpty(data.get("vendorTotal"), data.get("total"), data.get("amount"));
+                if (rawTotal != null) {
+                    try { totalNaira = Double.parseDouble(rawTotal); } catch (NumberFormatException ignored) {}
+                }
+                String spokenText = VendorAlarmService.buildSpokenAnnouncement(title, body, customerName, totalNaira);
 
-                VendorAlarmService.startAlarmSafely(this, title, body, orderId, route, durationMs, false);
+                VendorAlarmService.startAlarmSafely(this, title, body, orderId, route, durationMs, false, spokenText);
                 VendorAlarmPlugin.emitEvent("alarmStarted", orderId, route);
                 return;
             }

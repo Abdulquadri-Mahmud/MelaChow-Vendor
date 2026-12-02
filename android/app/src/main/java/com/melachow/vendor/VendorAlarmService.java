@@ -12,7 +12,9 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.media.ToneGenerator;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -20,9 +22,11 @@ import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.speech.tts.TextToSpeech;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import java.util.Locale;
 
 /**
  * Foreground service that plays a loud looping kitchen order alarm on Android's ALARM stream
@@ -40,25 +44,60 @@ public class VendorAlarmService extends Service {
     public static final String EXTRA_ROUTE = "route";
     public static final String EXTRA_DURATION_MS = "durationMs";
     public static final String EXTRA_VIBRATE = "vibrate";
+    public static final String EXTRA_SPOKEN_TEXT = "spokenText";
 
     public static final int ALARM_NOTIFICATION_ID = 64001;
     private static final long DEFAULT_DURATION_MS = 60_000L;
     private static final long MIN_DURATION_MS = 3_000L;
     private static final long MAX_DURATION_MS = 120_000L;
+    private static final long VOICE_REPEAT_INTERVAL_MS = 5_500L;
     private static final long[] VIBRATION_WAVEFORM = new long[] { 0L, 500L, 250L, 500L, 250L, 700L, 500L };
 
     private static volatile boolean ringing = false;
 
     private MediaPlayer mediaPlayer;
+    private TextToSpeech textToSpeech;
+    private boolean ttsReady = false;
+    private String pendingSpokenAnnouncement = "";
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
     private Vibrator vibrator;
     private PowerManager.WakeLock wakeLock;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable autoStopRunnable = () -> stopAlarmInternal(true);
+    private final Runnable voiceRepeatRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!ringing || !ttsReady || textToSpeech == null) return;
+            speakAnnouncementOnce(pendingSpokenAnnouncement);
+            mainHandler.postDelayed(this, VOICE_REPEAT_INTERVAL_MS);
+        }
+    };
 
     public static boolean isRinging() {
         return ringing;
+    }
+
+    public static String buildSpokenAnnouncement(String title, String body, String customerName, Double totalNaira) {
+        StringBuilder sb = new StringBuilder("New MelaChow order received");
+        if (customerName != null && !customerName.trim().isEmpty()) {
+            sb.append(" from ").append(customerName.trim());
+        }
+        if (totalNaira != null && totalNaira > 0d) {
+            sb.append(", worth ").append(Math.round(totalNaira)).append(" naira");
+        }
+        if ((customerName == null || customerName.trim().isEmpty())
+            && (totalNaira == null || totalNaira <= 0d)
+            && body != null
+            && !body.trim().isEmpty()
+            && !body.toLowerCase(Locale.ROOT).contains("tap now")
+            && !body.toLowerCase(Locale.ROOT).contains("open melachow vendor")) {
+            String cleanBody = body.replaceAll("[•|]+", ", ").replaceAll("\\s+", " ").trim();
+            if (cleanBody.length() > 110) cleanBody = cleanBody.substring(0, 110);
+            sb.append(". ").append(cleanBody);
+        }
+        sb.append(". Open MelaChow Vendor to accept.");
+        return sb.toString();
     }
 
     public static void startAlarmSafely(
@@ -70,6 +109,19 @@ public class VendorAlarmService extends Service {
         long durationMs,
         boolean forcePlay
     ) {
+        startAlarmSafely(context, title, body, orderId, route, durationMs, forcePlay, null);
+    }
+
+    public static void startAlarmSafely(
+        Context context,
+        String title,
+        String body,
+        String orderId,
+        String route,
+        long durationMs,
+        boolean forcePlay,
+        String spokenText
+    ) {
         VendorAlarmChannels.ensureAll(context);
         if (!forcePlay && !VendorAlarmChannels.isAlarmEnabled(context)) {
             postFallbackNotification(context, title, body, orderId, route, durationMs, false);
@@ -78,6 +130,9 @@ public class VendorAlarmService extends Service {
 
         long safeDuration = Math.max(MIN_DURATION_MS, Math.min(MAX_DURATION_MS, durationMs > 0 ? durationMs : DEFAULT_DURATION_MS));
         boolean vibrate = VendorAlarmChannels.isVibrationEnabled(context);
+        String resolvedSpoken = (spokenText != null && !spokenText.trim().isEmpty())
+            ? spokenText.trim()
+            : buildSpokenAnnouncement(title, body, null, null);
 
         Intent intent = new Intent(context, VendorAlarmService.class);
         intent.setAction(ACTION_START);
@@ -87,6 +142,7 @@ public class VendorAlarmService extends Service {
         intent.putExtra(EXTRA_ROUTE, route != null && !route.isEmpty() ? route : "/vendors/order");
         intent.putExtra(EXTRA_DURATION_MS, safeDuration);
         intent.putExtra(EXTRA_VIBRATE, vibrate);
+        intent.putExtra(EXTRA_SPOKEN_TEXT, resolvedSpoken);
 
         try {
             ContextCompat.startForegroundService(context, intent);
@@ -208,8 +264,12 @@ public class VendorAlarmService extends Service {
         String body = intent.getStringExtra(EXTRA_BODY);
         String orderId = intent.getStringExtra(EXTRA_ORDER_ID);
         String route = intent.getStringExtra(EXTRA_ROUTE);
+        String spokenText = intent.getStringExtra(EXTRA_SPOKEN_TEXT);
         long durationMs = intent.getLongExtra(EXTRA_DURATION_MS, DEFAULT_DURATION_MS);
         boolean vibrate = intent.getBooleanExtra(EXTRA_VIBRATE, true);
+        if (spokenText == null || spokenText.trim().isEmpty()) {
+            spokenText = buildSpokenAnnouncement(title, body, null, null);
+        }
 
         Notification notification = buildAlarmNotification(
             this,
@@ -239,13 +299,13 @@ public class VendorAlarmService extends Service {
         }
 
         acquireWakeLock(durationMs + 5_000L);
-        boolean audioStarted = startLoopingAlarmAudio();
+        ringing = true;
+        boolean audioStarted = startVoiceOrderAnnouncement(spokenText);
         if (vibrate) startLoopingVibration();
         if (!audioStarted) {
             postFallbackNotification(this, title, body, orderId, route, durationMs, true);
         }
 
-        ringing = true;
         mainHandler.removeCallbacks(autoStopRunnable);
         mainHandler.postDelayed(autoStopRunnable, durationMs);
         VendorAlarmPlugin.emitEvent("alarmStarted", orderId, route);
@@ -274,8 +334,91 @@ public class VendorAlarmService extends Service {
         wakeLock = null;
     }
 
-    private boolean startLoopingAlarmAudio() {
+    private boolean startVoiceOrderAnnouncement(String announcement) {
         stopAudio();
+        pendingSpokenAnnouncement = (announcement != null && !announcement.trim().isEmpty())
+            ? announcement.trim()
+            : "New MelaChow order received. Open MelaChow Vendor to accept.";
+
+        try {
+            AudioAttributes alarmSpeechAttrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build();
+
+            audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (audioManager != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(alarmSpeechAttrs)
+                        .setWillPauseWhenDucked(false)
+                        .build();
+                    audioManager.requestAudioFocus(audioFocusRequest);
+                } else {
+                    audioManager.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+                }
+            }
+
+            playShortAttentionChime();
+
+            ttsReady = false;
+            textToSpeech = new TextToSpeech(this, status -> {
+                if (!ringing) return;
+                if (status == TextToSpeech.SUCCESS && textToSpeech != null) {
+                    try {
+                        textToSpeech.setAudioAttributes(alarmSpeechAttrs);
+                        int langResult = textToSpeech.setLanguage(Locale.UK);
+                        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                            langResult = textToSpeech.setLanguage(Locale.US);
+                        }
+                        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                            textToSpeech.setLanguage(Locale.getDefault());
+                        }
+                        textToSpeech.setSpeechRate(1.0f);
+                        textToSpeech.setPitch(1.02f);
+                        ttsReady = true;
+                        mainHandler.removeCallbacks(voiceRepeatRunnable);
+                        mainHandler.post(voiceRepeatRunnable);
+                        return;
+                    } catch (Throwable err) {
+                        Log.w(TAG, "TTS configuration failed; falling back to vendor alarm audio", err);
+                    }
+                } else {
+                    Log.w(TAG, "TTS unavailable (status=" + status + "); falling back to vendor alarm audio");
+                }
+                mainHandler.post(this::startLoopingAlarmAudio);
+            });
+            return true;
+        } catch (Throwable error) {
+            Log.e(TAG, "Failed to initialize vendor voice announcement; falling back to alarm audio", error);
+            return startLoopingAlarmAudio();
+        }
+    }
+
+    private void playShortAttentionChime() {
+        try {
+            ToneGenerator tg = new ToneGenerator(AudioManager.STREAM_ALARM, 90);
+            tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 350);
+            mainHandler.postDelayed(() -> {
+                try { tg.release(); } catch (Throwable ignored) {}
+            }, 500L);
+        } catch (Throwable ignored) {}
+    }
+
+    private void speakAnnouncementOnce(String text) {
+        if (textToSpeech == null || !ttsReady || text == null || text.isEmpty()) return;
+        try {
+            Bundle params = new Bundle();
+            params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM);
+            params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f);
+            textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, params, "melachow_vendor_order_" + System.currentTimeMillis());
+        } catch (Throwable error) {
+            Log.w(TAG, "Vendor TTS speak failed", error);
+        }
+    }
+
+    private boolean startLoopingAlarmAudio() {
+        stopMediaPlayerOnly();
         try {
             AudioAttributes attrs = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
@@ -314,12 +457,23 @@ public class VendorAlarmService extends Service {
         }
     }
 
-    private void stopAudio() {
+    private void stopMediaPlayerOnly() {
         if (mediaPlayer != null) {
             try { if (mediaPlayer.isPlaying()) mediaPlayer.stop(); } catch (Throwable ignored) {}
             try { mediaPlayer.release(); } catch (Throwable ignored) {}
             mediaPlayer = null;
         }
+    }
+
+    private void stopAudio() {
+        mainHandler.removeCallbacks(voiceRepeatRunnable);
+        ttsReady = false;
+        if (textToSpeech != null) {
+            try { textToSpeech.stop(); } catch (Throwable ignored) {}
+            try { textToSpeech.shutdown(); } catch (Throwable ignored) {}
+            textToSpeech = null;
+        }
+        stopMediaPlayerOnly();
         if (audioManager != null) {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
