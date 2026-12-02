@@ -6,9 +6,17 @@
  * break the existing app.
  */
 
+import { Capacitor } from "@capacitor/core";
+import { isTauriDesktop } from "./tauriDesktop";
+
 export async function registerServiceWorker() {
     // Only run in browser
     if (typeof window === 'undefined') {
+        return null;
+    }
+
+    // Native desktop (Tauri) and mobile (Capacitor) WebViews do not use browser Service Workers
+    if (isTauriDesktop() || Capacitor.isNativePlatform()) {
         return null;
     }
 

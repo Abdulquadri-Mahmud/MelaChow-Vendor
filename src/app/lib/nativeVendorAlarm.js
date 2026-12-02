@@ -1,5 +1,10 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { getVendorAlertSettings, playVendorNewOrderAlert, saveVendorAlertSettings } from "@/app/lib/vendorAlertSettings";
+import {
+  getDesktopNotificationPermission,
+  isTauriDesktop,
+  sendDesktopNotification,
+} from "@/app/lib/tauriDesktop";
 
 const VendorAlarm = registerPlugin("VendorAlarm");
 
@@ -7,6 +12,36 @@ let webAudioElement = null;
 let webChimeTimer = null;
 let webAutoStopTimer = null;
 let webRinging = false;
+let desktopAudioUnlocked = false;
+
+export function unlockDesktopAlarmAudio() {
+  if (typeof window === "undefined" || desktopAudioUnlocked) return;
+  desktopAudioUnlocked = true;
+  try {
+    if (!webAudioElement) {
+      webAudioElement = new Audio("/sounds/vendor_order_alarm.wav");
+      webAudioElement.loop = true;
+      webAudioElement.volume = 1.0;
+    }
+    const prevMuted = webAudioElement.muted;
+    webAudioElement.muted = true;
+    const promise = webAudioElement.play();
+    if (promise && typeof promise.then === "function") {
+      promise
+        .then(() => {
+          webAudioElement.pause();
+          webAudioElement.currentTime = 0;
+          webAudioElement.muted = prevMuted;
+        })
+        .catch(() => {
+          webAudioElement.muted = prevMuted;
+          desktopAudioUnlocked = false;
+        });
+    }
+  } catch {
+    desktopAudioUnlocked = false;
+  }
+}
 
 export const isNativeAndroidVendorAlarmSupported = () =>
   Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
@@ -105,6 +140,16 @@ export async function startVendorOrderAlarm({
   }
 
   startWebAlarmFallback({ durationMs, orderId, route, force });
+
+  if (isTauriDesktop()) {
+    void sendDesktopNotification({
+      title,
+      body,
+      route,
+      urgent: true,
+    });
+  }
+
   return true;
 }
 
@@ -147,6 +192,16 @@ export async function syncVendorAlarmPreferences(partialSettings) {
 }
 
 export async function getVendorAlarmPermissions() {
+  if (isTauriDesktop()) {
+    const permission = await getDesktopNotificationPermission();
+    return {
+      supported: true,
+      notificationsEnabled: permission === "granted",
+      ignoringBatteryOptimizations: true,
+      fullScreenIntentAllowed: true,
+      androidSdkInt: 0,
+    };
+  }
   if (!isNativeAndroidVendorAlarmSupported()) {
     return {
       supported: false,

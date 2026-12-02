@@ -23,6 +23,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -362,7 +363,16 @@ public class VendorAlarmService extends Service {
             playShortAttentionChime();
 
             ttsReady = false;
-            textToSpeech = new TextToSpeech(this, status -> {
+            Runnable ttsWatchdog = () -> {
+                if (ringing && !ttsReady && mediaPlayer == null) {
+                    Log.w(TAG, "Vendor TTS init timed out; falling back to looping alarm audio");
+                    startLoopingAlarmAudio();
+                }
+            };
+            mainHandler.postDelayed(ttsWatchdog, 3000L);
+
+            textToSpeech = new TextToSpeech(getApplicationContext(), status -> {
+                mainHandler.removeCallbacks(ttsWatchdog);
                 if (!ringing) return;
                 if (status == TextToSpeech.SUCCESS && textToSpeech != null) {
                     try {
@@ -374,8 +384,18 @@ public class VendorAlarmService extends Service {
                         if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
                             textToSpeech.setLanguage(Locale.getDefault());
                         }
-                        textToSpeech.setSpeechRate(1.0f);
+                        textToSpeech.setSpeechRate(0.98f);
                         textToSpeech.setPitch(1.02f);
+                        textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                            @Override public void onStart(String utteranceId) {}
+                            @Override public void onDone(String utteranceId) {}
+                            @Override public void onError(String utteranceId) {
+                                Log.w(TAG, "Vendor TTS utterance error; falling back to looping alarm audio");
+                                mainHandler.post(() -> {
+                                    if (ringing && mediaPlayer == null) startLoopingAlarmAudio();
+                                });
+                            }
+                        });
                         ttsReady = true;
                         mainHandler.removeCallbacks(voiceRepeatRunnable);
                         mainHandler.post(voiceRepeatRunnable);
@@ -409,11 +429,17 @@ public class VendorAlarmService extends Service {
         if (textToSpeech == null || !ttsReady || text == null || text.isEmpty()) return;
         try {
             Bundle params = new Bundle();
-            params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM);
+            // Android TextToSpeech parses KEY_PARAM_STREAM as a String (never putInt)
+            params.putString(TextToSpeech.Engine.KEY_PARAM_STREAM, String.valueOf(AudioManager.STREAM_ALARM));
             params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f);
-            textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, params, "melachow_vendor_order_" + System.currentTimeMillis());
+            int res = textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, params, "melachow_vendor_order_" + System.currentTimeMillis());
+            if (res != TextToSpeech.SUCCESS) {
+                Log.w(TAG, "Vendor TTS speak returned error (" + res + "); falling back to looping alarm audio");
+                if (ringing && mediaPlayer == null) startLoopingAlarmAudio();
+            }
         } catch (Throwable error) {
-            Log.w(TAG, "Vendor TTS speak failed", error);
+            Log.w(TAG, "Vendor TTS speak failed; falling back to looping alarm audio", error);
+            if (ringing && mediaPlayer == null) startLoopingAlarmAudio();
         }
     }
 

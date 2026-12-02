@@ -42,7 +42,7 @@ class SocketService {
                 token: token || undefined  // Don't send null/empty string
             },
             withCredentials: true,         // This sends httpOnly cookies automatically
-            transports: ['websocket'],
+            transports: ['websocket', 'polling'],
             reconnection: true,
             reconnectionDelay: 2000,
             reconnectionDelayMax: 10000,

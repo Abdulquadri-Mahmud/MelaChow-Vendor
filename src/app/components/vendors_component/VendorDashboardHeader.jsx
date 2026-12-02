@@ -27,6 +27,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import NotificationBell from "@/app/components/NotificationBell";
 import { useTheme } from "@/app/context/ThemeContext";
+import { Capacitor } from "@capacitor/core";
+import { isTauriDesktop } from "@/app/lib/tauriDesktop";
 import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
@@ -428,7 +430,11 @@ export default function VendorDashboardHeader({ vendor, onMenuClick }) {
               className={`size-9 rounded-full border-2 ${theme === 'dark' ? 'border-orange-500/50' : 'border-orange-300'} shadow-sm bg-zinc-200 bg-cover bg-center`}
               style={{ backgroundImage: `url('${vendor?.logo || "/placeholder-logo.png"}')` }}
             />
-            {typeof window !== "undefined" && "Notification" in window && Notification.permission === "default" && (
+            {typeof window !== "undefined" &&
+              !isTauriDesktop() &&
+              !Capacitor.isNativePlatform() &&
+              "Notification" in window &&
+              Notification.permission === "default" && (
               <motion.div
                 className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-orange-500 rounded-full border-2 border-white dark:border-zinc-900 shadow-sm z-10"
                 animate={{ scale: [1, 1.2, 1], opacity: [1, 0.8, 1] }}

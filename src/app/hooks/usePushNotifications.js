@@ -10,6 +10,11 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { requestNativePush } from '../lib/native-push-client';
+import {
+    ensureDesktopNotificationPermission,
+    getDesktopNotificationPermission,
+    isTauriDesktop,
+} from '../lib/tauriDesktop';
 import toast from 'react-hot-toast';
 
 const SERVICE_WORKER_STATUS_TIMEOUT_MS = 8000;
@@ -61,6 +66,19 @@ export function usePushNotifications(role = 'user') {
     useEffect(() => {
         const checkSupport = async () => {
             setLoading(true);
+            if (isTauriDesktop()) {
+                try {
+                    const desktopPermission = await getDesktopNotificationPermission();
+                    setIsSupported(true);
+                    setPermission(desktopPermission);
+                    const disabled = localStorage.getItem(`${STORAGE_PREFIX}push_notifications_enabled`) === 'false';
+                    setSubscription(desktopPermission === 'granted' && !disabled ? { desktop: true } : null);
+                } catch (err) {
+                    setError(err.message || 'Failed to check desktop notification status');
+                }
+                setLoading(false);
+                return;
+            }
             if (Capacitor.isNativePlatform()) {
                 try {
                     const status = await PushNotifications.checkPermissions();
@@ -117,6 +135,18 @@ export function usePushNotifications(role = 'user') {
         setError(null);
 
         try {
+            if (isTauriDesktop()) {
+                const result = await ensureDesktopNotificationPermission();
+                setPermission(result);
+                if (result === 'granted') {
+                    setSubscription({ desktop: true });
+                    localStorage.setItem(`${STORAGE_PREFIX}push_notifications_enabled`, 'true');
+                    localStorage.setItem(`${STORAGE_PREFIX}push_prompt_dismissed`, 'true');
+                    return true;
+                }
+                setError('Desktop notification permission denied');
+                return false;
+            }
             if (Capacitor.isNativePlatform()) {
                 const token = await requestNativePush(role);
                 setPermission('granted');
@@ -160,6 +190,11 @@ export function usePushNotifications(role = 'user') {
         setError(null);
 
         try {
+            if (isTauriDesktop()) {
+                setSubscription(null);
+                localStorage.setItem(`${STORAGE_PREFIX}push_notifications_enabled`, 'false');
+                return true;
+            }
             if (Capacitor.isNativePlatform()) {
                 const key = nativePushTokenKey(role);
                 const token = localStorage.getItem(key);

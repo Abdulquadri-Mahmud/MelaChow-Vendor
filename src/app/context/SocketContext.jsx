@@ -6,6 +6,7 @@ import { TokenManager } from '@/app/lib/auth-token';
 import toast from 'react-hot-toast';
 import { getVendorAlertSettings } from '@/app/lib/vendorAlertSettings';
 import { startVendorOrderAlarm, stopVendorOrderAlarm } from '@/app/lib/nativeVendorAlarm';
+import { isTauriDesktop, sendDesktopNotification } from '@/app/lib/tauriDesktop';
 
 const SocketContext = createContext({
     isConnected: false,
@@ -51,12 +52,12 @@ export const SocketProvider = ({ children }) => {
         return true;
     };
 
-    // Determine role based on path
+    // Determine role based on path (Vendor app boots on '/' and uses '/native/*' routes on Tauri/Capacitor)
     const getRoleFromPath = (path) => {
-        if (path?.startsWith('/vendors')) return 'vendor';
-        if (path?.startsWith('/admin')) return 'admin';
-        if (path?.startsWith('/rider')) return 'rider';
-        return 'user';
+        if (!path || path === '/' || path.startsWith('/vendors') || path.startsWith('/native')) return 'vendor';
+        if (path.startsWith('/admin')) return 'admin';
+        if (path.startsWith('/rider')) return 'rider';
+        return 'vendor';
     };
 
     const role = getRoleFromPath(pathname);
@@ -183,6 +184,14 @@ export const SocketProvider = ({ children }) => {
                                 position: 'top-right',
                                 id: notification._id
                             });
+                            if (isTauriDesktop()) {
+                                void sendDesktopNotification({
+                                    title: notification.title || 'MelaChow Vendor',
+                                    body: notification.body || '',
+                                    route: notification.url || '/vendors/notifications',
+                                    urgent: false,
+                                });
+                            }
                         }
                     }
                 }

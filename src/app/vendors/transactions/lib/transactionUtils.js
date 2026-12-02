@@ -223,9 +223,7 @@ function escapeHtml(text) {
 }
 
 export function printTransactionReceipt(transaction, storeName = "MelaChow Vendor") {
-  if (!transaction) return false;
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) return false;
+  if (!transaction || typeof document === "undefined") return false;
 
   const refId = String(transaction._id || transaction.id || "N/A");
   const isCredit = transaction.type === "credit";
@@ -265,12 +263,54 @@ export function printTransactionReceipt(transaction, storeName = "MelaChow Vendo
     <div class="row"><span class="label">Reference ID</span><span class="val mono">${escapeHtml(refId)}</span></div>
     <div class="foot">MelaChow Vendor Financial Ledger · Support Ref: #${escapeHtml(refId.slice(-8).toUpperCase())}</div>
   </div>
-  <script>window.onload = function() { window.print(); setTimeout(function() { window.close(); }, 400); };</script>
 </body>
 </html>`;
 
-  printWindow.document.open();
-  printWindow.document.write(html);
-  printWindow.document.close();
+  // Use a hidden in-page iframe so printing works cleanly inside Tauri/Capacitor WebViews
+  // as well as desktop browsers without triggering popup blockers.
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.position = "fixed";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  iframe.style.visibility = "hidden";
+  iframe.style.pointerEvents = "none";
+
+  let cleanedUp = false;
+  const cleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    iframe.remove();
+  };
+
+  document.body.appendChild(iframe);
+  const frameWindow = iframe.contentWindow;
+  const frameDoc = frameWindow?.document;
+  if (!frameWindow || !frameDoc) {
+    cleanup();
+    return false;
+  }
+
+  frameDoc.open();
+  frameDoc.write(html);
+  frameDoc.close();
+
+  const triggerPrint = () => {
+    try {
+      frameWindow.addEventListener("afterprint", cleanup, { once: true });
+      frameWindow.focus();
+      frameWindow.print();
+    } finally {
+      window.setTimeout(cleanup, 60_000);
+    }
+  };
+
+  if (frameDoc.readyState === "complete") {
+    window.setTimeout(triggerPrint, 50);
+  } else {
+    iframe.onload = () => window.setTimeout(triggerPrint, 50);
+  }
+
   return true;
 }

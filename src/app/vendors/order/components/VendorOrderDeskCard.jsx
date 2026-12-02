@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { completeOrder, updateOrderStatus } from "@/app/lib/vendorApi";
+import { openExternalUrl } from "@/app/lib/tauriDesktop";
 
 const STATUS_META = {
   pending: {
@@ -228,7 +229,7 @@ export default function VendorOrderDeskCard({
       `New MelaChow order ${displayOrderId} is waiting on the vendor dashboard. Please open the Order Desk and accept it.`
     );
     const url = cleanPhone ? `https://wa.me/${cleanPhone}?text=${message}` : `https://wa.me/?text=${message}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    void openExternalUrl(url);
   };
 
   return (

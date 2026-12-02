@@ -1,43 +1,43 @@
 {
-    "$schema":  "../node_modules/@tauri-apps/cli/config.schema.json",
-    "productName":  "MelaChow Vendor",
-    "version":  "0.1.0",
-    "identifier":  "org.melachow.vendor",
-    "build":  {
-                  "frontendDist":  "https://vendors.melachow.com/vendors/dashboard",
-                  "devUrl":  "http://localhost:3000/vendors/dashboard",
-                  "beforeDevCommand":  "npm run dev"
-              },
-    "app":  {
-                "windows":  [
-                                {
-                                    "title":  "MelaChow Vendor",
-                                    "width":  1280,
-                                    "height":  800,
-                                    "resizable":  true,
-                                    "fullscreen":  false,
-                                    "minWidth":  960,
-                                    "minHeight":  640
-                                }
-                            ],
-                "security":  {
-                                 "csp":  null
-                             }
-            },
-    "bundle":  {
-                   "active":  true,
-                   "targets":  [
-                                   "nsis"
-                               ],
-                   "icon":  [
-                                "icons/32x32.png",
-                                "icons/128x128.png",
-                                "icons/128x128@2x.png",
-                                "icons/icon.icns",
-                                "icons/icon.ico"
-                            ],
-                   "android":  {
-                                   "debugApplicationIdSuffix":  ".debug"
-                               }
-               }
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "MelaChow Vendor",
+  "version": "0.1.0",
+  "identifier": "com.melachow.vendor",
+  "build": {
+    "frontendDist": "../.native-build/out",
+    "beforeBuildCommand": "npm run native:build",
+    "devUrl": "http://localhost:3000/vendors/dashboard",
+    "beforeDevCommand": "npm run dev"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "MelaChow Vendor",
+        "width": 1280,
+        "height": 800,
+        "resizable": true,
+        "fullscreen": false,
+        "minWidth": 960,
+        "minHeight": 640
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' http://tauri.localhost https://tauri.localhost tauri://localhost; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com https://maps.gstatic.com https://us-assets.i.posthog.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' data: blob:; connect-src 'self' http://tauri.localhost https://tauri.localhost tauri://localhost https://*.melachow.com wss://*.melachow.com https://*.onrender.com wss://*.onrender.com https://api.cloudinary.com https://nominatim.openstreetmap.org https://maps.googleapis.com https://*.posthog.com http://localhost:* ws://localhost:*; frame-src 'self' blob:; object-src 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "android": {
+      "debugApplicationIdSuffix": ".debug"
+    }
+  }
 }
