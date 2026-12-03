@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import {
   Check,
   CheckSquare,
+  Clock,
   Flame,
   Loader2,
   Moon,
@@ -36,10 +37,19 @@ const SHIFT_ICONS = {
 };
 
 const STARTER_SHIFTS = [
-  { id: "morning", name: "Morning Menu", icon: "sunrise", itemIds: [] },
-  { id: "afternoon", name: "Afternoon Menu", icon: "sun", itemIds: [] },
-  { id: "night", name: "Night Menu", icon: "moon", itemIds: [] },
+  { id: "morning", name: "Morning Menu", icon: "sunrise", itemIds: [], startTime: "07:00", endTime: "12:00", autoSchedule: true },
+  { id: "afternoon", name: "Afternoon Menu", icon: "sun", itemIds: [], startTime: "12:00", endTime: "17:00", autoSchedule: true },
+  { id: "night", name: "Night Menu", icon: "moon", itemIds: [], startTime: "17:00", endTime: "23:00", autoSchedule: true },
 ];
+
+function formatShiftTime12h(hhmm) {
+  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return "";
+  const [hStr, mStr] = hhmm.split(":");
+  const h = Number(hStr);
+  const suffix = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${mStr} ${suffix}`;
+}
 
 function getItemPriceLabel(item) {
   const portions = Array.isArray(item?.portions) ? item.portions : [];
@@ -94,6 +104,7 @@ export default function KitchenBoard({ vendorId, items = [], onRefresh }) {
   });
 
   const savedShifts = Array.isArray(shiftsRes?.shifts) ? shiftsRes.shifts : [];
+  const activeShiftId = shiftsRes?.activeShiftId || null;
   const shifts = savedShifts.length > 0 ? savedShifts : STARTER_SHIFTS;
 
   const isItemOn = (item) => {
@@ -204,6 +215,9 @@ export default function KitchenBoard({ vendorId, items = [], onRefresh }) {
         name: shift.name,
         icon: shift.icon || "utensils",
         itemIds: new Set(shift.itemIds || []),
+        startTime: shift.startTime || "",
+        endTime: shift.endTime || "",
+        autoSchedule: Boolean(shift.autoSchedule && shift.startTime && shift.endTime),
         isNew: savedShifts.length === 0,
       });
     } else {
@@ -212,14 +226,25 @@ export default function KitchenBoard({ vendorId, items = [], onRefresh }) {
         name: "",
         icon: "utensils",
         itemIds: new Set(preselectedIds || []),
+        startTime: "",
+        endTime: "",
+        autoSchedule: false,
         isNew: true,
       });
     }
   };
 
-  const handleSaveShift = async () => {
+  const handleSaveShift = async ({ applyImmediately = false } = {}) => {
     if (!editingShift?.name?.trim()) {
       toast.error("Please enter a shift name (e.g. Morning Menu)");
+      return;
+    }
+    if (editingShift.autoSchedule && (!editingShift.startTime || !editingShift.endTime)) {
+      toast.error("Set both Start Time and End Time to enable Auto-Switch");
+      return;
+    }
+    if (applyImmediately && editingShift.itemIds.size === 0) {
+      toast.error("Pick at least one dish before going live");
       return;
     }
     setSavingShift(true);
@@ -230,14 +255,34 @@ export default function KitchenBoard({ vendorId, items = [], onRefresh }) {
         name: editingShift.name.trim(),
         icon: editingShift.icon || "utensils",
         itemIds: [...editingShift.itemIds],
+        startTime: editingShift.startTime || "",
+        endTime: editingShift.endTime || "",
+        autoSchedule: Boolean(editingShift.autoSchedule && editingShift.startTime && editingShift.endTime),
       };
       const existingIdx = baseList.findIndex((s) => s.id === nextEntry.id);
       if (existingIdx >= 0) baseList[existingIdx] = nextEntry;
       else baseList.push(nextEntry);
 
-      await saveKitchenShifts(vendorId, baseList);
+      const saveRes = await saveKitchenShifts(vendorId, baseList);
+
+      if (applyImmediately) {
+        const applyRes = await bulkUpdateMenuAvailability(vendorId, {
+          enableItemIds: nextEntry.itemIds,
+          disableOthers: true,
+          shiftId: nextEntry.id,
+        });
+        toast.success(
+          applyRes?.message || `"${nextEntry.name}" saved and is now LIVE on the customer app!`
+        );
+        invalidateAll();
+      } else if (saveRes?.autoAppliedShiftName) {
+        toast.success(saveRes.message || `"${saveRes.autoAppliedShiftName}" is now LIVE!`);
+        invalidateAll();
+      } else {
+        toast.success(`"${nextEntry.name}" saved (${nextEntry.itemIds.length} dishes)`);
+      }
+
       queryClient.invalidateQueries({ queryKey: ["vendor-kitchen-shifts", vendorId] });
-      toast.success(`"${nextEntry.name}" saved (${nextEntry.itemIds.length} dishes)`);
       setEditingShift(null);
       setSelectedIds(new Set());
     } catch (err) {
@@ -282,11 +327,13 @@ export default function KitchenBoard({ vendorId, items = [], onRefresh }) {
       const res = await bulkUpdateMenuAvailability(vendorId, {
         enableItemIds,
         disableOthers: applyingShift.disableOthers,
+        shiftId: applyingShift.shift.id,
       });
       toast.success(
         res?.message || `${applyingShift.shift.name} is now live!`
       );
       setApplyingShift(null);
+      queryClient.invalidateQueries({ queryKey: ["vendor-kitchen-shifts", vendorId] });
       invalidateAll();
     } catch (err) {
       toast.error(err?.response?.data?.message || "Could not apply shift");
@@ -341,23 +388,50 @@ export default function KitchenBoard({ vendorId, items = [], onRefresh }) {
               const validCount = (shift.itemIds || []).filter((id) =>
                 itemById.has(String(id))
               ).length;
+              const isLive = Boolean(activeShiftId && activeShiftId === shift.id);
+              const hasHours = Boolean(shift.startTime && shift.endTime);
 
               return (
                 <div
                   key={shift.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 p-3"
+                  className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition ${
+                    isLive
+                      ? "border-emerald-400 bg-emerald-50/50 dark:border-emerald-500/40 dark:bg-emerald-500/10"
+                      : "border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40"
+                  }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconMeta.bg}`}>
                       <Icon size={17} className={iconMeta.color} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-zinc-900 dark:text-white truncate">
-                        {shift.name}
-                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-sm font-bold text-zinc-900 dark:text-white truncate">
+                          {shift.name}
+                        </p>
+                        {isLive && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shrink-0">
+                            <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                            Live
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                         {validCount > 0 ? `${validCount} dish${validCount === 1 ? "" : "es"}` : "Not configured yet"}
                       </p>
+                      {hasHours && (
+                        <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-500 dark:text-zinc-400">
+                          <Clock size={10} className="shrink-0 text-orange-500" />
+                          <span>
+                            {formatShiftTime12h(shift.startTime)} – {formatShiftTime12h(shift.endTime)}
+                          </span>
+                          {shift.autoSchedule && (
+                            <span className="rounded bg-orange-100 dark:bg-orange-500/20 px-1 py-0.2 text-[9px] font-bold text-orange-700 dark:text-orange-300">
+                              Auto
+                            </span>
+                          )}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -737,6 +811,100 @@ export default function KitchenBoard({ vendorId, items = [], onRefresh }) {
                 </div>
               </div>
 
+              {/* Shift Hours & Auto-Switch */}
+              <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/40 p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Clock size={14} className="text-orange-500" />
+                    <span className="text-xs font-bold text-zinc-700 dark:text-zinc-200 uppercase tracking-wider">
+                      Shift Hours (Optional)
+                    </span>
+                  </div>
+                  {(editingShift.startTime || editingShift.endTime) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingShift((prev) => ({
+                          ...prev,
+                          startTime: "",
+                          endTime: "",
+                          autoSchedule: false,
+                        }))
+                      }
+                      className="text-[11px] font-semibold text-zinc-500 hover:text-rose-500"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1">
+                      Start Time
+                    </label>
+                    <input
+                      type="time"
+                      value={editingShift.startTime || ""}
+                      onChange={(e) =>
+                        setEditingShift((prev) => {
+                          const startTime = e.target.value;
+                          return {
+                            ...prev,
+                            startTime,
+                            autoSchedule:
+                              startTime && prev.endTime ? true : prev.autoSchedule,
+                          };
+                        })
+                      }
+                      className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm font-semibold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1">
+                      End Time
+                    </label>
+                    <input
+                      type="time"
+                      value={editingShift.endTime || ""}
+                      onChange={(e) =>
+                        setEditingShift((prev) => {
+                          const endTime = e.target.value;
+                          return {
+                            ...prev,
+                            endTime,
+                            autoSchedule:
+                              prev.startTime && endTime ? true : prev.autoSchedule,
+                          };
+                        })
+                      }
+                      className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm font-semibold text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-2.5 cursor-pointer pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingShift.autoSchedule)}
+                    disabled={!editingShift.startTime || !editingShift.endTime}
+                    onChange={(e) =>
+                      setEditingShift((prev) => ({
+                        ...prev,
+                        autoSchedule: e.target.checked,
+                      }))
+                    }
+                    className="mt-0.5 h-4 w-4 rounded accent-orange-600 disabled:opacity-40"
+                  />
+                  <span className="text-xs text-zinc-600 dark:text-zinc-300 leading-snug">
+                    <span className="font-bold text-zinc-800 dark:text-zinc-100">
+                      Auto-switch menu at these hours
+                    </span>{" "}
+                    — automatically turns these dishes ON (and others OFF) on the customer app when the shift starts. You can still toggle any dish manually anytime.
+                  </span>
+                </label>
+              </div>
+
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">
@@ -795,23 +963,28 @@ export default function KitchenBoard({ vendorId, items = [], onRefresh }) {
                 <div />
               )}
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   disabled={savingShift}
-                  onClick={() => setEditingShift(null)}
-                  className="rounded-xl border border-zinc-200 dark:border-zinc-700 px-4 py-2 text-xs font-bold text-zinc-700 dark:text-zinc-200"
+                  onClick={() => handleSaveShift({ applyImmediately: false })}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-700 px-3.5 py-2 text-xs font-bold text-zinc-700 dark:text-zinc-200 disabled:opacity-60"
                 >
-                  Cancel
+                  {savingShift && <Loader2 size={13} className="animate-spin" />}
+                  Save
                 </button>
                 <button
                   type="button"
-                  disabled={savingShift}
-                  onClick={handleSaveShift}
+                  disabled={savingShift || editingShift.itemIds.size === 0}
+                  onClick={() => handleSaveShift({ applyImmediately: true })}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
                 >
-                  {savingShift && <Loader2 size={13} className="animate-spin" />}
-                  Save Shift
+                  {savingShift ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Play size={12} className="fill-white" />
+                  )}
+                  Save &amp; Go Live
                 </button>
               </div>
             </div>
