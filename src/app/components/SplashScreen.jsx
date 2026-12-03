@@ -17,20 +17,22 @@ export default function SplashScreen({ connectionLost = false, onRetry }) {
 
   return (
     <main
-      className="fixed inset-0 z-[10000] overflow-hidden bg-[#fff9ea]"
+      className="fixed inset-0 z-[10000] flex items-center justify-center overflow-hidden bg-[#fff9ea]"
       aria-label="MelaChow"
     >
-      <Image
-        src="/melachow-vendor-splash-clean.png"
-        alt="MelaChow food delivery"
-        fill
-        priority
-        sizes="100vw"
-        className="object-cover object-center"
-      />
+      <div className="relative h-full w-full md:h-[min(86vh,760px)] md:w-[min(90vw,1040px)]">
+        <Image
+          src="/melachow-vendor-splash-clean.png"
+          alt="MelaChow food delivery"
+          fill
+          priority
+          sizes="(min-width: 768px) 90vw, 100vw"
+          className="object-cover md:object-contain object-center"
+        />
+      </div>
 
       {connectionLost ? (
-        <section className="absolute inset-x-5 bottom-8 z-10 rounded-3xl border border-orange-100 bg-white/95 p-5 text-center shadow-2xl backdrop-blur-md">
+        <section className="absolute inset-x-5 bottom-8 z-10 mx-auto max-w-sm rounded-3xl border border-orange-100 bg-white/95 p-5 text-center shadow-2xl backdrop-blur-md">
           <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-orange-50 text-orange-600">
             <WifiOff size={22} aria-hidden="true" />
           </span>

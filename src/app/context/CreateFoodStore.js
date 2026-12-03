@@ -20,6 +20,8 @@ export const useCreateFoodStore = create(
             platform_category_label: null,
             vendor_section_id: null,
             vendor_section_label: null,
+            kitchen_shift_ids: [],
+            kitchen_shift_labels: [],
 
             // ─── Step 3 ────────────────────────────────────────────────────────
             portions: [],
@@ -158,6 +160,8 @@ export const useCreateFoodStore = create(
                     : null,
                 vendor_section_id: food.vendor_section_id || null,
                 vendor_section_label: food.vendor_section?.name || null,
+                kitchen_shift_ids: Array.isArray(food.kitchen_shift_ids) ? food.kitchen_shift_ids : [],
+                kitchen_shift_labels: Array.isArray(food.kitchen_shift_labels) ? food.kitchen_shift_labels : [],
 
                 // Step 3 — Portions
                 // Convert kobo → naira for display
@@ -217,6 +221,8 @@ export const useCreateFoodStore = create(
                     platform_category_label: null,
                     vendor_section_id: null,
                     vendor_section_label: null,
+                    kitchen_shift_ids: [],
+                    kitchen_shift_labels: [],
                     portions: [],
                     choice_groups: [],
                     currentStep: 1,

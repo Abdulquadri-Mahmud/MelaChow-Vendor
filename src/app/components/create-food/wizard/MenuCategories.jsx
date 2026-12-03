@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Loader2, Check } from "lucide-react";
+import { Plus, Loader2, Check, Clock } from "lucide-react";
 import { useCreateFoodStore } from "@/app/context/CreateFoodStore";
 import { useVendorProfile } from "@/app/context/VendorProfileContext";
-import { createVendorSection, getVendorSections } from "@/app/lib/menuApi";
+import { createVendorSection, getKitchenShifts, getVendorSections } from "@/app/lib/menuApi";
+import { DEFAULT_KITCHEN_SHIFTS, formatShiftHour12 } from "@/app/lib/kitchenShiftHelpers";
 import PlatformCategoryPicker from "@/app/components/shared/PlatformCategoryPicker";
 
 export default function Step2Categories() {
@@ -18,6 +19,43 @@ export default function Step2Categories() {
   const [showNew, setShowNew] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [shifts, setShifts] = useState([]);
+  const [shiftsLoading, setShiftsLoading] = useState(true);
+
+  useEffect(() => {
+    if (!vendorId) return;
+    let active = true;
+    getKitchenShifts(vendorId)
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res?.shifts) && res.shifts.length > 0
+          ? res.shifts
+          : DEFAULT_KITCHEN_SHIFTS;
+        setShifts(list);
+      })
+      .catch(() => {
+        if (active) setShifts(DEFAULT_KITCHEN_SHIFTS);
+      })
+      .finally(() => {
+        if (active) setShiftsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [vendorId]);
+
+  const toggleShift = (shift) => {
+    const currentIds = Array.isArray(store.kitchen_shift_ids) ? store.kitchen_shift_ids : [];
+    const exists = currentIds.includes(shift.id);
+    const nextIds = exists
+      ? currentIds.filter((id) => id !== shift.id)
+      : [...currentIds, shift.id];
+    const nextLabels = shifts
+      .filter((s) => nextIds.includes(s.id))
+      .map((s) => s.name);
+    store.setField("kitchen_shift_ids", nextIds);
+    store.setField("kitchen_shift_labels", nextLabels);
+  };
   useEffect(() => {
     if (!vendorId) return;
     let active = true;
@@ -162,6 +200,46 @@ export default function Step2Categories() {
                 "Add section"
               )}
             </button>
+          </div>
+        )}
+      </section>
+
+      <section className="menu-subsection">
+        <h3 className="menu-section-title">
+          Kitchen shifts <span className="menu-optional">Optional</span>
+        </h3>
+        <p className="menu-help">
+          Assign this dish to one or more shifts (Morning, Afternoon, Night) so it switches ON/OFF automatically, or leave blank.
+        </p>
+        {shiftsLoading && vendorId ? (
+          <p className="menu-help" role="status">
+            Loading your kitchen shifts…
+          </p>
+        ) : (
+          <div className="menu-section-pills">
+            {shifts.map((shift) => {
+              const selected = Array.isArray(store.kitchen_shift_ids) && store.kitchen_shift_ids.includes(shift.id);
+              const hoursLabel =
+                shift.startTime && shift.endTime
+                  ? `${formatShiftHour12(shift.startTime)}–${formatShiftHour12(shift.endTime)}`
+                  : "";
+              return (
+                <button
+                  type="button"
+                  key={shift.id}
+                  aria-pressed={selected}
+                  onClick={() => toggleShift(shift)}
+                >
+                  {selected ? <Check size={14} /> : <Clock size={13} />}
+                  <span>{shift.name}</span>
+                  {hoursLabel && (
+                    <span style={{ opacity: 0.72, fontSize: "11px", fontWeight: 500 }}>
+                      ({hoursLabel})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </section>

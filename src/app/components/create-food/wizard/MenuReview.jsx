@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Pencil } from "lucide-react";
 import { useCreateFoodStore } from "@/app/context/CreateFoodStore";
 import { useVendorProfile } from "@/app/context/VendorProfileContext";
 import { useCreateMenuItem } from "@/app/hooks/useMenu";
 import { validateMenuDraft } from "@/app/lib/menuDraft.mjs";
+import { syncItemToKitchenShifts } from "@/app/lib/kitchenShiftHelpers";
 
 const money = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
 export default function MenuReview({ onComplete, onSetStep, onSave }) {
   const store = useCreateFoodStore();
+  const queryClient = useQueryClient();
   const { vendorProfile } = useVendorProfile();
   const vendorId = vendorProfile?._id || vendorProfile?.id;
   const mutation = useCreateMenuItem(vendorId);
@@ -25,21 +28,33 @@ export default function MenuReview({ onComplete, onSetStep, onSave }) {
     store.setField("isSubmitting", true);
     try {
       if (onSave) await onSave();
-      else await mutation.mutateAsync({
-        item: {
-          platform_category_id: store.platform_category_id,
-          vendor_section_id: store.vendor_section_id,
-          name: store.name,
-          description: store.description,
-          image_url: store.image_url,
-          item_type: store.item_type,
-          dietary_type: store.dietary_type,
-          prep_time_minutes: store.prep_time_minutes,
-          tags: store.tags,
-        },
-        portions: store.portions,
-        choice_groups: store.choice_groups,
-      });
+      else {
+        const createdItemId = await mutation.mutateAsync({
+          item: {
+            platform_category_id: store.platform_category_id,
+            vendor_section_id: store.vendor_section_id,
+            name: store.name,
+            description: store.description,
+            image_url: store.image_url,
+            item_type: store.item_type,
+            dietary_type: store.dietary_type,
+            prep_time_minutes: store.prep_time_minutes,
+            tags: store.tags,
+          },
+          portions: store.portions,
+          choice_groups: store.choice_groups,
+        });
+        if (createdItemId && Array.isArray(store.kitchen_shift_ids) && store.kitchen_shift_ids.length > 0) {
+          try {
+            await syncItemToKitchenShifts(vendorId, createdItemId, store.kitchen_shift_ids, {
+              removeUnselected: false,
+            });
+            queryClient.invalidateQueries({ queryKey: ["vendor-kitchen-shifts", vendorId] });
+          } catch (shiftErr) {
+            console.warn("Could not assign new dish to kitchen shifts:", shiftErr);
+          }
+        }
+      }
       onComplete?.();
     } catch (failure) {
       setError(
@@ -91,6 +106,14 @@ export default function MenuReview({ onComplete, onSetStep, onSave }) {
           <div>
             <dt>Menu section</dt>
             <dd>{store.vendor_section_label || "No section"}</dd>
+          </div>
+          <div>
+            <dt>Kitchen shifts</dt>
+            <dd>
+              {Array.isArray(store.kitchen_shift_labels) && store.kitchen_shift_labels.length > 0
+                ? store.kitchen_shift_labels.join(", ")
+                : "Not assigned"}
+            </dd>
           </div>
         </dl>
       </section>
