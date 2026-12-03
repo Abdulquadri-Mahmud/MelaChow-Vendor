@@ -93,6 +93,30 @@ export const archiveChoiceGroupTemplate = async (vendorId, templateId, is_archiv
 };
 
 // ─────────────────────────────────────────────
+// KITCHEN QUICK AVAILABILITY & SHIFTS
+// ─────────────────────────────────────────────
+
+export const bulkUpdateMenuAvailability = async (vendorId, payload) => {
+    const res = await getMenuAxios().patch(
+        `/v1/menu/${vendorId}/items/bulk-availability`,
+        payload
+    );
+    return res.data;
+};
+
+export const getKitchenShifts = async (vendorId) => {
+    const res = await getMenuAxios().get(`/v1/menu/${vendorId}/kitchen-shifts`);
+    return res.data;
+};
+
+export const saveKitchenShifts = async (vendorId, shifts) => {
+    const res = await getMenuAxios().put(`/v1/menu/${vendorId}/kitchen-shifts`, {
+        shifts,
+    });
+    return res.data;
+};
+
+// ─────────────────────────────────────────────
 // MENU ITEMS
 // ─────────────────────────────────────────────
 

@@ -9,12 +9,14 @@ import toast from "react-hot-toast";
 import {
   AlertCircle,
   BookOpen,
+  LayoutGrid,
   Loader2,
   Plus,
   RefreshCw,
   SlidersHorizontal,
   Trash2,
   X,
+  Zap,
 } from "lucide-react";
 
 import { useVendorProfile } from "@/app/context/VendorProfileContext";
@@ -28,6 +30,7 @@ import FoodCard from "./components/FoodCard";
 import FoodCardSkeleton from "./components/FoodCardSkeleton";
 import FoodsFilterBar from "./components/FoodsFilterBar";
 import EmptyFoods from "./components/EmptyFoods";
+import KitchenBoard from "./components/KitchenBoard";
 
 export default function MyFoodsPage() {
   const router = useRouter();
@@ -42,6 +45,7 @@ export default function MyFoodsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [viewMode, setViewMode] = useState("grid"); // "grid" | "kitchen"
 
   const handleSearch = useCallback((value) => {
     setSearch(value);
@@ -182,6 +186,33 @@ export default function MyFoodsPage() {
             </div>
 
             <div className="relative flex flex-wrap items-center gap-2.5">
+              {/* View Mode Switcher: Menu Grid vs Quick Kitchen Board */}
+              <div className="inline-flex rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100/80 dark:bg-zinc-800 p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    viewMode === "grid"
+                      ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white shadow-xs"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  <LayoutGrid size={14} />
+                  <span>Menu Grid</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("kitchen")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    viewMode === "kitchen"
+                      ? "bg-orange-600 text-white shadow-xs"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  <Zap size={14} />
+                  <span>Quick Kitchen Board</span>
+                </button>
+              </div>
               <Link
                 href="/vendors/options-library"
                 className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
@@ -257,6 +288,23 @@ export default function MyFoodsPage() {
               Try Again
             </button>
           </div>
+        ) : viewMode === "kitchen" ? (
+          isLoading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-20 rounded-2xl bg-zinc-100 dark:bg-zinc-800 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : (
+            <KitchenBoard
+              vendorId={vendorId}
+              items={items}
+              onRefresh={invalidate}
+            />
+          )
         ) : (
           <div
             className={`grid grid-cols-1 gap-4 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3 ${
